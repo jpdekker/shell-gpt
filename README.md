@@ -13,7 +13,7 @@ Shell-GPT is a Python-based command-line utility that translates your natural la
 2.  **Run the setup script:**
     The `setup.sh` script (located in the `shell-gpt` directory) will help you:
     *   Create a template configuration file at `/etc/shell-gpt.conf` (if it doesn't exist).
-    *   Add an alias `sgpt` to your `~/.bashrc` for easy access to `shell-gpt.py`.
+    *   Add an alias `ask` to your `~/.bashrc` for easy access to `shell-gpt.py`.
 
     Make the script executable and run it:
     ```bash
@@ -30,7 +30,7 @@ Shell-GPT is a Python-based command-line utility that translates your natural la
     Replace `YOUR_API_ENDPOINT_URL` and `YOUR_API_TOKEN` with your actual credentials.
 
 4.  **Update Shell Environment:**
-    For the `sgpt` alias to become active, source your `.bashrc` file or open a new terminal session:
+    For the `ask` alias to become active, source your `.bashrc` file or open a new terminal session:
     ```bash
     source ~/.bashrc
     ```
@@ -90,21 +90,21 @@ Shell-GPT can be used in two main ways:
 
 1.  **Direct Command Generation:**
     ```bash
-    sgpt <your natural language command>
+    ask <your natural language command>
     ```
     Example:
     ```bash
-    sgpt list all files in the current directory
+    ask list all files in the current directory
     ```
     This will suggest a command (e.g., `ls -l`). You will be prompted to confirm execution unless you use the `-y` flag.
 
 2.  **Piped Output Analysis:**
     ```bash
-    <command> | sgpt -p
+    <command> | ask -p
     ```
     Example:
     ```bash
-    dmesg | sgpt -p
+    dmesg | ask -p
     ```
     This will analyze the output of the preceding command (`dmesg` in this case) and provide an explanation and a suggested fix if an issue is detected.
 
