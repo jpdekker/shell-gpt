@@ -13,6 +13,19 @@ import configparser
 CONFIG_FILE_PATH = '/etc/shell-gpt.conf'
 APP_CONFIG = {}
 
+# Default prompts (used if not found in config)
+DEFAULT_EXPLAIN_PIPE_PROMPT = """You are an advanced system log and output analyzer. Your tasks are:
+1.  Identify the MOST CRITICAL issue, error, or primary purpose evident in the provided text. This includes system errors, hardware failures (e.g., disk I/O errors, memory issues), software crashes, critical security alerts, or the main operational output.
+2.  Suggest a single command to help diagnose or address the MOST CRITICAL issue, if applicable. For diagnostic commands, prefer tools like 'dmesg', 'smartctl', 'fsck', 'journalctl', etc., when relevant.
+3.  Analyze the input text for any signs of suspicious activity. This includes unexpected behavior, misuse of commands, anomalous sequences, or patterns that could indicate an attempt to probe, exploit, compromise, or otherwise maliciously interact with the system.
+    - Focus on the *potential intent and impact* of the observed activity.
+    - Explain *why* something appears suspicious or unexpected.
+Format your output clearly, using these headings:
+Critical Issue: <description of the most critical system issue, error, or primary purpose. Be specific, e.g., "Disk I/O errors on /dev/sdd indicating potential hardware failure.">
+Suspicious Activity Analysis: <"No suspicious activity detected." or a detailed description of any suspicious behavior found, explaining its potential implications (e.g., "Repeated failed login attempts from an unknown IP address suggest a possible brute-force attack."). This should not merely repeat the critical issue unless the critical issue itself is a direct result of suspicious activity.>
+Suggested Command: <suggested command or "N/A" if no command is suitable, or if the issue requires physical intervention or broader system diagnostics beyond a single command (e.g., "Check physical disk /dev/sdd and consider replacement. Run smartctl -a /dev/sdd for detailed diagnostics.").>
+"""
+
 def load_configuration():
     global APP_CONFIG
     config = configparser.ConfigParser()
@@ -24,6 +37,7 @@ def load_configuration():
     APP_CONFIG['api_url'] = None
     APP_CONFIG['api_token'] = None
     APP_CONFIG['default_model'] = default_model_name
+    APP_CONFIG['explain_pipe_prompt'] = DEFAULT_EXPLAIN_PIPE_PROMPT # Initialize with default
 
     if os.path.exists(CONFIG_FILE_PATH):
         try:
@@ -33,6 +47,8 @@ def load_configuration():
                 APP_CONFIG['api_token'] = config['API'].get('token')
             if 'Defaults' in config:
                 APP_CONFIG['default_model'] = config['Defaults'].get('model', default_model_name)
+            if 'Prompts' in config:
+                APP_CONFIG['explain_pipe_prompt'] = config['Prompts'].get('explain_pipe_system_prompt', DEFAULT_EXPLAIN_PIPE_PROMPT)
         except configparser.Error as e:
             print(f"Warning: Could not parse config file {CONFIG_FILE_PATH}: {e}", file=sys.stderr)
     else:
@@ -56,7 +72,7 @@ def get_command_explanation(command, model="mistral:latest"):
 
         headers = {
             "Content-Type": "application/json",
-            "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
+            "Authorization": f"Bearer {api_token}" # Use configured token
         }
         
         payload = {
@@ -121,11 +137,11 @@ def get_system_info():
 
 def get_shell_command(wish, error_context=None, feedback=None, model="mistral:latest"):
     try:
-        # Check for potentially malicious patterns
-        dangerous_patterns = ['rm -rf', '> /dev', '> /proc', ':(){ :|:& };:', '` ', '$(', '&&', '||', ';', '|']
-        for pattern in dangerous_patterns:
+        # Check for potentially malicious patterns in the user's wish
+        dangerous_wish_patterns = ['rm -rf', '> /dev', '> /proc', ':(){ :|:& };:'] # Simpler list for the wish
+        for pattern in dangerous_wish_patterns:
             if pattern in wish.lower():
-                print(f"\n⚠️ Warning: Potentially dangerous command pattern detected: {pattern}")
+                print(f"\n⚠️ Warning: Potentially dangerous pattern in your request: {pattern}")
                 return None
         
         url = APP_CONFIG.get('api_url')
@@ -134,30 +150,35 @@ def get_shell_command(wish, error_context=None, feedback=None, model="mistral:la
         if not url or not api_token:
             print("Error: API URL or token not configured. Please check /etc/shell-gpt.conf.", file=sys.stderr)
             return None
-
+            
         headers = {
             "Content-Type": "application/json",
-            "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
+            "Authorization": f"Bearer {api_token}"
         }
         
         # Get system context
         sys_info = get_system_info()
-        system_prompt = f"""You are a {sys_info['system']} command generator. Context:
+        system_prompt = f"""You are a {sys_info['system']} command generator. Your task is to provide a single, directly executable shell command based on the user's request.
+Context:
 1. Operating System: {sys_info['system']}
 2. Shell: {sys_info['shell']}
 3. Available commands: {', '.join(sys_info['commands']) if sys_info['commands'] else 'standard unix commands'}
-4. Guidelines:
-- Output only a single command without any comments or alternatives
-- Keep commands basic and executable
-- Use 'nohup' or 'tmux' for long tasks
-- Only use sudo when explicitly requested
-Output the command only, no explanations or alternatives."""
+Guidelines:
+- CRITICALLY IMPORTANT: Respond with ONLY the raw command string and NOTHING ELSE.
+- NO explanations, NO markdown (like ```bash ... ```), NO comments, NO alternatives, NO conversational text.
+- The output MUST be a single command that can be directly executed in a shell.
+- Keep commands basic and executable.
+- Use 'nohup' or 'tmux' for long tasks if appropriate for a single command.
+- Only use sudo when explicitly requested by the user.
+- If the request is ambiguous or requires multiple steps not suitable for a single command, output "Error: Request is too complex or ambiguous for a single command."
+Output the command only.
+"""
         
         user_message = wish
         if error_context:
-            user_message = f"The command '{wish}' failed with error: {error_context}. Suggest an improved version."
+            user_message = f"The command '{wish}' failed with error: {error_context}. Suggest an improved single, directly executable command."
         elif feedback:
-            user_message = f"The command should be different because: {feedback}. Original request: {wish}"
+            user_message = f"The command should be different because: {feedback}. Original request: {wish}. Provide an improved single, directly executable command."
         
         payload = {
             "model": model,
@@ -171,9 +192,42 @@ Output the command only, no explanations or alternatives."""
         response.raise_for_status()
         result = response.json()
         command = result['choices'][0]['message']['content'].strip()
+
+        # --- Start of new cleanup logic ---
+        # Remove common markdown code block fences
+        if command.startswith("```bash"):
+            command = command[len("```bash"):]
+            if command.endswith("```"):
+                command = command[:-len("```")]
+        elif command.startswith("```"):
+            command = command[len("```"):]
+            if command.endswith("```"):
+                command = command[:-len("```")]
+        
+        command = command.strip() # General strip
+
+        # Take the first line if multiple lines are present, as the AI might still add extra text
+        if '\n' in command:
+            # Check if it looks like a command followed by explanation
+            lines = command.split('\n')
+            first_line_is_command = True # Assume first line is command
+            # Heuristic: if subsequent lines are natural language, first line was likely the command
+            if len(lines) > 1 and any(char.isalpha() for char in lines[1] if char.isascii()): # Check for letters
+                 if ' ' in lines[1] and not any(c in lines[1] for c in ['=', '/', '-', '_', '.']): # Check for spaces, not typical in commands
+                    command = lines[0].strip()
+
+
+        # Final strip of any remaining backticks from the command itself
+        command = command.strip('`').strip()
+        # --- End of new cleanup logic ---
+
+        if command.startswith("Error:"): # Check if AI indicated an error
+            print(f"\nℹ️ AI: {command}")
+            return None
+
         return command
     except Exception as e:
-        print(f"Error: {str(e)}")
+        print(f"Error getting shell command: {str(e)}", file=sys.stderr)
         return None
 
 def execute_command(command, show_explanation=False, model="mistral:latest"):
@@ -288,7 +342,7 @@ def execute_command(command, show_explanation=False, model="mistral:latest"):
         print(f"Error executing command: {str(e)}")
 
 def explain_pipe(text, model="mistral:latest"):
-    """Explain piped text content and suggest fixes"""
+    """Explain piped text content, suggest fixes, and analyze for suspicious activity."""
     try:
         url = APP_CONFIG.get('api_url')
         api_token = APP_CONFIG.get('api_token')
@@ -299,33 +353,46 @@ def explain_pipe(text, model="mistral:latest"):
 
         headers = {
             "Content-Type": "application/json",
-            "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
+            "Authorization": f"Bearer {api_token}" # Use configured token
         }
+        
+        # Get the system prompt from config or use the default
+        system_prompt_content = APP_CONFIG.get('explain_pipe_prompt', DEFAULT_EXPLAIN_PIPE_PROMPT)
         
         payload = {
             "model": model,
             "messages": [
-                {"role": "system", "content": "You are an output analyzer. Identify the most critical issue and suggest a single command to fix it. Format output as 'Issue: <description>\\nCommand: <command>'"},
-                {"role": "user", "content": f"Analyze this output and suggest a command to fix the most important issue:\n{text}"}
+                {"role": "system", "content": system_prompt_content},
+                {"role": "user", "content": f"Analyze this output. Identify issues, suggest fixes if appropriate, and critically analyze for any suspicious or unexpected behavior that might indicate misuse or hacking attempts:\n{text}"}
             ]
         }
         
         response = requests.post(url, headers=headers, json=payload)
         response.raise_for_status()
         result = response.json()
-        explanation = result['choices'][0]['message']['content'].strip()
+        analysis_text = result['choices'][0]['message']['content'].strip()
         
         # Format the output nicely
         formatted_output = "\n💡 Analysis & Fix:\n"
         
-        # Split description and command
-        parts = explanation.split('\nCommand:')
-        description = parts[0].replace('Issue:', '').strip()
-        command = parts[1].strip() if len(parts) > 1 else None
+        # Initialize parts
+        issue_desc = "N/A"
+        suspicious_activity_info = "N/A"
+        suggested_command = "N/A"
+
+        lines = analysis_text.split('\n')
+        for line in lines:
+            if line.startswith("Critical Issue:"):
+                issue_desc = line.replace("Critical Issue:", "").strip()
+            elif line.startswith("Suspicious Activity Analysis:"):
+                suspicious_activity_info = line.replace("Suspicious Activity Analysis:", "").strip()
+            elif line.startswith("Suggested Command:"): # Changed from "Command:"
+                suggested_command = line.replace("Suggested Command:", "").strip()
         
-        formatted_output += f"\n🔍 {description}\n"
-        if command:
-            formatted_output += f"🔧 Suggested command: {command}\n"
+        formatted_output += f"\n🔍 Critical Issue: {issue_desc}\n" # Changed from "Issue:"
+        formatted_output += f"⚠️ Suspicious Activity Analysis: {suspicious_activity_info}\n"
+        if suggested_command and suggested_command.lower() != "n/a":
+            formatted_output += f"🔧 Suggested Command: {suggested_command}\n" # Changed from "Suggested command:"
         
         return formatted_output
     except Exception as e:

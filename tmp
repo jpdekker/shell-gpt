@@ -1,0 +1,91 @@
+[1766306.836127] cni0: port 5(vethab2f9cd1) entered forwarding state
+[1766311.582007] cni0: port 5(vethab2f9cd1) entered disabled state
+[1766311.583856] device vethab2f9cd1 left promiscuous mode
+[1766311.583870] cni0: port 5(vethab2f9cd1) entered disabled state
+[1809741.704588] sd 5:0:0:1: [sdd] tag#10 FAILED Result: hostbyte=DID_OK driverbyte=DRIVER_OK cmd_age=8s
+[1809741.704604] sd 5:0:0:1: [sdd] tag#10 Sense Key : Medium Error [current] 
+[1809741.704611] sd 5:0:0:1: [sdd] tag#10 Add. Sense: Unrecovered read error
+[1809741.704618] sd 5:0:0:1: [sdd] tag#10 CDB: Write(10) 2a 00 01 04 ac 88 00 00 08 00
+[1809741.704679] critical medium error, dev sdd, sector 17083528 op 0x1:(WRITE) flags 0x800 phys_seg 1 prio class 2
+[1809741.704746] EXT4-fs warning (device sdd): ext4_end_bio:343: I/O error 7 writing to inode 521219 starting block 2135441)
+[1809741.705206] sd 5:0:0:1: [sdd] tag#11 FAILED Result: hostbyte=DID_OK driverbyte=DRIVER_OK cmd_age=2s
+[1809741.705210] sd 5:0:0:1: [sdd] tag#11 Sense Key : Medium Error [current] 
+[1809741.705212] sd 5:0:0:1: [sdd] tag#11 Add. Sense: Unrecovered read error
+[1809741.705214] sd 5:0:0:1: [sdd] tag#11 CDB: Write(10) 2a 00 00 85 d8 88 00 00 28 00
+[1809741.705216] critical medium error, dev sdd, sector 8771720 op 0x1:(WRITE) flags 0x9800 phys_seg 5 prio class 2
+[1809741.705404] Aborting journal on device sdd-8.
+[1809741.705545] EXT4-fs error (device sdd) in ext4_reserve_inode_write:5868: Journal has aborted
+[1809741.705573] EXT4-fs error (device sdd): __ext4_ext_dirty:202: inode #521219: comm kworker/u8:1: mark_inode_dirty error
+[1809741.705613] EXT4-fs warning (device sdd): ext4_convert_unwritten_extents:4844: inode #521219: block 0: len 1: ext4_ext_map_blocks returned -30
+[1809741.705626] EXT4-fs error (device sdd) in ext4_reserve_inode_write:5868: Journal has aborted
+[1809741.705649] EXT4-fs error (device sdd): ext4_convert_unwritten_extents:4849: inode #521219: comm kworker/u8:1: mark_inode_dirty error
+[1809741.705687] EXT4-fs error (device sdd) in ext4_convert_unwritten_io_end_vec:4888: Journal has aborted
+[1809741.705711] EXT4-fs (sdd): failed to convert unwritten extents to written extents -- potential data loss!  (inode 521219, error -30)
+[1809741.705739] Buffer I/O error on device sdd, logical block 2135441
+[1809741.707127] sd 5:0:0:1: [sdd] tag#35 FAILED Result: hostbyte=DID_OK driverbyte=DRIVER_OK cmd_age=0s
+[1809741.707139] sd 5:0:0:1: [sdd] tag#35 Sense Key : Medium Error [current] 
+[1809741.707141] sd 5:0:0:1: [sdd] tag#35 Add. Sense: Unrecovered read error
+[1809741.707143] sd 5:0:0:1: [sdd] tag#35 CDB: Write(10) 2a 00 00 84 00 00 00 00 08 00
+[1809741.707145] critical medium error, dev sdd, sector 8650752 op 0x1:(WRITE) flags 0x9800 phys_seg 1 prio class 2
+[1809741.707188] Buffer I/O error on dev sdd, logical block 1081344, lost sync page write
+[1809741.707245] JBD2: I/O error when updating journal superblock for sdd-8.
+[1809741.707618] sd 5:0:0:1: [sdd] tag#36 FAILED Result: hostbyte=DID_OK driverbyte=DRIVER_OK cmd_age=0s
+[1809741.707624] sd 5:0:0:1: [sdd] tag#36 Sense Key : Medium Error [current] 
+[1809741.707626] sd 5:0:0:1: [sdd] tag#36 Add. Sense: Unrecovered read error
+[1809741.707629] sd 5:0:0:1: [sdd] tag#36 CDB: Write(10) 2a 00 00 00 00 00 00 00 08 00
+[1809741.707631] critical medium error, dev sdd, sector 0 op 0x1:(WRITE) flags 0x3800 phys_seg 1 prio class 2
+[1809741.707662] Buffer I/O error on dev sdd, logical block 0, lost sync page write
+[1809741.707726] EXT4-fs (sdd): I/O error while writing superblock
+[1809746.708016] EXT4-fs error (device sdd): ext4_journal_check_start:83: comm minio: Detected aborted journal
+[1809746.710166] sd 5:0:0:1: [sdd] tag#12 FAILED Result: hostbyte=DID_OK driverbyte=DRIVER_OK cmd_age=0s
+[1809746.710177] sd 5:0:0:1: [sdd] tag#12 Sense Key : Medium Error [current] 
+[1809746.710198] sd 5:0:0:1: [sdd] tag#12 Add. Sense: Unrecovered read error
+[1809746.710204] sd 5:0:0:1: [sdd] tag#12 CDB: Write(10) 2a 00 00 00 00 00 00 00 08 00
+[1809746.710207] critical medium error, dev sdd, sector 0 op 0x1:(WRITE) flags 0x3800 phys_seg 1 prio class 2
+[1809746.710263] Buffer I/O error on dev sdd, logical block 0, lost sync page write
+[1809746.710326] EXT4-fs (sdd): I/O error while writing superblock
+[1809746.710356] EXT4-fs (sdd): Remounting filesystem read-only
+[1809751.707735] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809752.687772] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809752.688218] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809754.501902] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809756.188640] scsi host6: iSCSI Initiator over TCP/IP
+[1809756.198673] scsi 6:0:0:0: RAID              IET      Controller       0001 PQ: 0 ANSI: 5
+[1809756.202948] scsi 6:0:0:0: Attached scsi generic sg5 type 12
+[1809756.203631] scsi 6:0:0:1: Direct-Access     IET      VIRTUAL-DISK     0001 PQ: 0 ANSI: 5
+[1809756.207217] sd 6:0:0:1: Power-on or device reset occurred
+[1809756.207291] sd 6:0:0:1: Attached scsi generic sg6 type 0
+[1809756.207602] sd 6:0:0:1: [sde] 22372352 512-byte logical blocks: (11.5 GB/10.7 GiB)
+[1809756.207776] sd 6:0:0:1: [sde] Write Protect is off
+[1809756.207780] sd 6:0:0:1: [sde] Mode Sense: 69 00 10 08
+[1809756.208129] sd 6:0:0:1: [sde] Write cache: disabled, read cache: enabled, supports DPO and FUA
+[1809756.387708] sd 6:0:0:1: [sde] Attached SCSI disk
+[1809756.707629] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809757.424437] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809757.424558] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809758.698088] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809758.700601] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809759.318334] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809759.724562] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809759.725467] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809760.176649] EXT4-fs error (device sdd): __ext4_remount:6425: comm mount: Abort forced by user
+[1809761.104446] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809761.707556] EXT4-fs error (device sdd): __ext4_find_entry:1682: inode #2: comm minio: reading directory lblock 0
+[1809762.703313] EXT4-fs error: 1 callbacks suppressed
+[1809762.703321] EXT4-fs error (device sdd): __ext4_remount:6425: comm mount: Abort forced by user
+[1809763.542814] cni0: port 9(veth11624c18) entered disabled state
+[1809763.543710] device veth11624c18 left promiscuous mode
+[1809763.543718] cni0: port 9(veth11624c18) entered disabled state
+[1809763.734593] EXT4-fs (sdd): unmounting filesystem.
+[1809764.560516] EXT4-fs (sdc): unmounting filesystem.
+[1809770.725109] EXT4-fs (sdc): mounted filesystem with ordered data mode. Quota mode: none.
+[1809771.924494] EXT4-fs (sde): mounted filesystem with ordered data mode. Quota mode: none.
+[1809773.328979] cni0: port 5(veth6d1af7e3) entered blocking state
+[1809773.328992] cni0: port 5(veth6d1af7e3) entered disabled state
+[1809773.329152] device veth6d1af7e3 entered promiscuous mode
+[1809773.342890] IPv6: ADDRCONF(NETDEV_CHANGE): eth0: link becomes ready
+[1809773.342960] IPv6: ADDRCONF(NETDEV_CHANGE): veth6d1af7e3: link becomes ready
+[1809773.343015] cni0: port 5(veth6d1af7e3) entered blocking state
+[1809773.343021] cni0: port 5(veth6d1af7e3) entered forwarding state
+[1809775.578187] EXT4-fs (sde): re-mounted. Quota mode: none.
+root@KubeThree:~# 
