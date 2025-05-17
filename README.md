@@ -83,3 +83,36 @@ Suspicious Activity Analysis: <"No suspicious activity detected." or a detailed 
 Suggested Command: <suggested command or "N/A" if no command is suitable, or if the issue requires physical intervention or broader system diagnostics beyond a single command (e.g., "Check physical disk /dev/sdd and consider replacement. Run smartctl -a /dev/sdd for detailed diagnostics.").>
 """
 ```
+
+## Usage
+
+Shell-GPT can be used in two main ways:
+
+1.  **Direct Command Generation:**
+    ```bash
+    sgpt <your natural language command>
+    ```
+    Example:
+    ```bash
+    sgpt list all files in the current directory
+    ```
+    This will suggest a command (e.g., `ls -l`). You will be prompted to confirm execution unless you use the `-y` flag.
+
+2.  **Piped Output Analysis:**
+    ```bash
+    <command> | sgpt -p
+    ```
+    Example:
+    ```bash
+    dmesg | sgpt -p
+    ```
+    This will analyze the output of the preceding command (`dmesg` in this case) and provide an explanation and a suggested fix if an issue is detected.
+
+### Options
+
+*   `-y`, `--yes`: Execute the suggested command without asking for confirmation. Use with caution!
+*   `-e`, `--explain`: Show a brief explanation of the suggested command before execution (or before asking for confirmation).
+*   `-p`, `--pipe`: Read input from stdin (pipe) and analyze it.
+*   `-m`, `--model <model_name>`: Specify the model to use for the API call (e.g., `llama2`, `codellama`). Defaults to the model specified in the configuration file or `mistral:latest`.
+*   `--url <api_url>`: **Override the API endpoint URL specified in `/etc/shell-gpt.conf`.** Useful for testing different endpoints or temporary changes.
+*   `--token <api_token>`: **Override the API token specified in `/etc/shell-gpt.conf`.** Useful for testing with different credentials or temporary changes.
