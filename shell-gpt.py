@@ -1,0 +1,353 @@
+#!/usr/bin/env python3
+import os
+import sys
+import subprocess
+import requests
+import json
+import argparse
+import signal
+import platform
+
+def signal_handler(sig, frame):
+    print('\nExiting gracefully...')
+    sys.exit(0)
+
+def get_command_explanation(command, model="mistral:latest"):
+    try:
+        url = "https://chat.decco.net/v1/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
+        }
+        
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "You are a Linux command explainer. Explain what this command does in a brief, clear way. Focus on potential impacts and risks if any exist. Keep it to one short sentence."},
+                {"role": "user", "content": f"Explain this command: {command}"}
+            ]
+        }
+        
+        response = requests.post(url, headers=headers, json=payload)
+        response.raise_for_status()
+        result = response.json()
+        return result['choices'][0]['message']['content'].strip()
+    except Exception as e:
+        return None
+
+def get_system_info():
+    """Get system information for command context"""
+    system = platform.system().lower()
+    
+    # Get available commands based on system
+    try:
+        if system == 'darwin':  # macOS
+            process = subprocess.run(['compgen', '-c'], 
+                                  shell=True, 
+                                  stdout=subprocess.PIPE, 
+                                  stderr=subprocess.PIPE,
+                                  text=True,
+                                  executable='/bin/bash')
+            commands = set(process.stdout.split())
+        else:  # Linux
+            process = subprocess.run(['compgen', '-c'], 
+                                  shell=True, 
+                                  stdout=subprocess.PIPE, 
+                                  stderr=subprocess.PIPE,
+                                  text=True,
+                                  executable='/bin/bash')
+            commands = set(process.stdout.split())
+            
+        # Filter out blacklisted commands
+        blacklist = {'groupadd', 'groupdel', 'groupmod', 'ifdown', 'ifup', 'killall',
+                    'lvremove', 'mount', 'passwd', 'pkill', 'pvremove', 'reboot',
+                    'route', 'service', 'shutdown', 'su', 'sysctl', 'systemctl',
+                    'umount', 'useradd', 'userdel', 'usermod', 'vgremove',
+                    'dd', 'mkfs', 'fsck', 'fdisk', 'mkswap', 'swapoff', 'swapon',
+                    'losetup', 'dmsetup', 'blockdev', 'tune2fs', 'hdparm'}
+        commands = commands - blacklist
+        
+        return {
+            'system': system,
+            'commands': sorted(list(commands)),
+            'shell': os.environ.get('SHELL', '/bin/bash')
+        }
+    except Exception as e:
+        print(f"Warning: Could not get system commands: {str(e)}")
+        return {
+            'system': system,
+            'commands': [],
+            'shell': os.environ.get('SHELL', '/bin/bash')
+        }
+
+def get_shell_command(wish, error_context=None, feedback=None, model="mistral:latest"):
+    try:
+        # Check for potentially malicious patterns
+        dangerous_patterns = ['rm -rf', '> /dev', '> /proc', ':(){ :|:& };:', '` ', '$(', '&&', '||', ';', '|']
+        for pattern in dangerous_patterns:
+            if pattern in wish.lower():
+                print(f"\n⚠️ Warning: Potentially dangerous command pattern detected: {pattern}")
+                return None
+        
+        url = "https://chat.decco.net/v1/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
+        }
+        
+        # Get system context
+        sys_info = get_system_info()
+        system_prompt = f"""You are a {sys_info['system']} command generator. Context:
+1. Operating System: {sys_info['system']}
+2. Shell: {sys_info['shell']}
+3. Available commands: {', '.join(sys_info['commands']) if sys_info['commands'] else 'standard unix commands'}
+4. Guidelines:
+- Output only a single command without any comments or alternatives
+- Keep commands basic and executable
+- Use 'nohup' or 'tmux' for long tasks
+- Only use sudo when explicitly requested
+Output the command only, no explanations or alternatives."""
+        
+        user_message = wish
+        if error_context:
+            user_message = f"The command '{wish}' failed with error: {error_context}. Suggest an improved version."
+        elif feedback:
+            user_message = f"The command should be different because: {feedback}. Original request: {wish}"
+        
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_message}
+            ]
+        }
+        
+        response = requests.post(url, headers=headers, json=payload)
+        response.raise_for_status()
+        result = response.json()
+        command = result['choices'][0]['message']['content'].strip()
+        return command
+    except Exception as e:
+        print(f"Error: {str(e)}")
+        return None
+
+def execute_command(command, show_explanation=False, model="mistral:latest"):
+    try:
+        # Security checks before execution
+        dangerous_patterns = ['rm -rf', '> /dev', '> /proc', ':(){ :|:& };:', '` ', '$(', '&&', '||', ';', '|']
+        for pattern in dangerous_patterns:
+            if pattern in command.lower():
+                print(f"\n⚠️ Warning: Potentially dangerous command pattern detected: {pattern}")
+                return None
+                
+        # Check for write operations to system directories
+        protected_paths = ['/etc', '/bin', '/sbin', '/usr/bin', '/usr/sbin', '/boot', '/lib', '/lib64']
+        for path in protected_paths:
+            if path in command and ('>' in command or '>>' in command):
+                print(f"\n⚠️ Warning: Attempting to write to protected directory: {path}")
+                return None
+        
+        if show_explanation:
+            explanation = get_command_explanation(command, model)
+            if explanation:
+                print(f"\n💡 What this does: {explanation}")
+
+        # Remove any markdown formatting that might have come from the API
+        command = command.strip('`').strip()
+        if command.startswith('bash\n') or command.startswith('sh\n'):
+            command = command.split('\n', 1)[1]
+        
+        process = subprocess.Popen(
+            command,
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,  # Line buffered
+            universal_newlines=True
+        )
+        
+        # Handle output in real-time
+        while True:
+            # Read stdout
+            stdout_line = process.stdout.readline()
+            if stdout_line:
+                print(stdout_line, end='')
+            
+            # Read stderr
+            stderr_line = process.stderr.readline()
+            if stderr_line:
+                print(stderr_line, end='', file=sys.stderr)
+            
+            # Check if process has finished
+            if process.poll() is not None:
+                # Read any remaining output
+                for line in process.stdout:
+                    print(line, end='')
+                for line in process.stderr:
+                    print(line, end='', file=sys.stderr)
+                break
+        
+        if process.returncode != 0:
+            print(f"\n❌ Command failed with error code: {process.returncode}")
+            print("\n🔄 Getting improved suggestion...")
+            # Store stderr for error context
+            error_output = ''
+            for line in process.stderr:
+                error_output += line
+            improved_command = get_shell_command(command, error_output, model=model)
+            if improved_command and improved_command != command:
+                # Clean up the improved command as well
+                improved_command = improved_command.strip('`').strip()
+                if improved_command.startswith('bash\n') or improved_command.startswith('sh\n'):
+                    improved_command = improved_command.split('\n', 1)[1]
+                    
+                print(f"\n💡 Suggested improvement: {improved_command}")
+                if show_explanation:
+                    explanation = get_command_explanation(improved_command, model)
+                    if explanation:
+                        print(f"💭 What this does: {explanation}")
+                confirm = input("\nTry the improved command? [y/N]: ")
+                if confirm.lower() == 'y':
+                    execute_command(improved_command, show_explanation, model)
+                elif confirm.lower() == 'n':
+                    feedback = input("\nWhat should be different? ")
+                    if feedback:
+                        print("\n🔄 Getting alternative command...")
+                        new_command = get_shell_command(command, None, feedback, model)
+                        if new_command and new_command != command:
+                            # Clean up the new command
+                            new_command = new_command.strip('`').strip()
+                            if new_command.startswith('bash\n') or new_command.startswith('sh\n'):
+                                new_command = new_command.split('\n', 1)[1]
+                                
+                            print(f"\n🔧 Alternative command: {new_command}")
+                            if show_explanation:
+                                explanation = get_command_explanation(new_command, model)
+                                if explanation:
+                                    print(f"💭 What this does: {explanation}")
+                            confirm = input("\nExecute this command? [y/N]: ")
+                            if confirm.lower() == 'y':
+                                execute_command(new_command, show_explanation, model)
+        else:
+            sys.exit(0)  # Exit successfully after command execution
+            
+    except KeyboardInterrupt:
+        print('\nCommand interrupted by user')
+        process.terminate()
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+    except Exception as e:
+        print(f"Error executing command: {str(e)}")
+
+def explain_pipe(text, model="mistral:latest"):
+    """Explain piped text content and suggest fixes"""
+    try:
+        url = "https://chat.decco.net/v1/chat/completions"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
+        }
+        
+        payload = {
+            "model": model,
+            "messages": [
+                {"role": "system", "content": "You are an output analyzer. Identify the most critical issue and suggest a single command to fix it. Format output as 'Issue: <description>\\nCommand: <command>'"},
+                {"role": "user", "content": f"Analyze this output and suggest a command to fix the most important issue:\n{text}"}
+            ]
+        }
+        
+        response = requests.post(url, headers=headers, json=payload)
+        response.raise_for_status()
+        result = response.json()
+        explanation = result['choices'][0]['message']['content'].strip()
+        
+        # Format the output nicely
+        formatted_output = "\n💡 Analysis & Fix:\n"
+        
+        # Split description and command
+        parts = explanation.split('\nCommand:')
+        description = parts[0].replace('Issue:', '').strip()
+        command = parts[1].strip() if len(parts) > 1 else None
+        
+        formatted_output += f"\n🔍 {description}\n"
+        if command:
+            formatted_output += f"🔧 Suggested command: {command}\n"
+        
+        return formatted_output
+    except Exception as e:
+        return f"Error analyzing output: {str(e)}"
+
+def main():
+    signal.signal(signal.SIGINT, signal_handler)
+    
+    parser = argparse.ArgumentParser(description='Convert natural language to shell commands')
+    parser.add_argument('-y', '--yes', action='store_true', help='Execute command without confirmation')
+    parser.add_argument('-e', '--explain', action='store_true', help='Show command explanation')
+    parser.add_argument('-p', '--pipe', action='store_true', help='Read from stdin and explain the content')
+    parser.add_argument('-m', '--model', default='mistral:latest', help='Model to use for command generation (default: mistral:latest)')
+    parser.add_argument('command', nargs='*', help='The natural language command')
+    
+    args = parser.parse_args()
+    
+    # Handle pipe mode
+    if args.pipe:
+        if not sys.stdin.isatty():  # Check if there's piped input
+            input_text = sys.stdin.read()
+            if input_text.strip():
+                explanation = explain_pipe(input_text, args.model)
+                print(f"\n💡 Analysis: {explanation}")
+            sys.exit(0)
+        else:
+            print("Error: No piped input provided")
+            sys.exit(1)
+    
+    # Regular command mode
+    if not args.command:
+        parser.print_help()
+        sys.exit(1)
+        
+    wish = ' '.join(args.command)
+    print(f"💭 Understanding: {wish}")
+    
+    command = get_shell_command(wish, model=args.model)
+    if command:
+        print(f"🔧 Suggested command: {command}")
+        
+        if args.yes:
+            execute_command(command, args.explain, args.model)
+        else:
+            while True:  # Loop for continuous suggestions
+                if args.explain:
+                    explanation = get_command_explanation(command, args.model)
+                    if explanation:
+                        print(f"\n💡 What this does: {explanation}")
+                confirm = input("\nExecute this command? [y/N]: ")
+                if confirm.lower() == 'y':
+                    execute_command(command, False, args.model)  # Skip explanation since we already showed it
+                    break  # This break is not needed as execute_command will exit on success
+                else:
+                    feedback = input("\nWhat should be different? ")
+                    if not feedback:  # Exit loop if no feedback given
+                        break
+                        
+                    print("\n🔄 Getting alternative command...")
+                    new_command = get_shell_command(wish, None, feedback, args.model)
+                    if new_command and new_command != command:
+                        print(f"\n🔧 Alternative command: {new_command}")
+                        if args.explain:
+                            explanation = get_command_explanation(new_command, args.model)
+                            if explanation:
+                                print(f"💭 What this does: {explanation}")
+                        confirm = input("\nExecute this command? [y/N]: ")
+                        if confirm.lower() == 'y':
+                            execute_command(new_command, False, args.model)  # Skip explanation since we already showed it
+                            break  # Exit after executing
+                        command = new_command  # Update current command for next iteration if not executed
+                    else:
+                        print("\n❌ Could not generate a different command. Please try different feedback.")
+
+if __name__ == "__main__":
+    main()
