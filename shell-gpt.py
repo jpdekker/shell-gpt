@@ -7,6 +7,39 @@ import json
 import argparse
 import signal
 import platform
+import configparser
+
+# Configuration setup
+CONFIG_FILE_PATH = '/etc/shell-gpt.conf'
+APP_CONFIG = {}
+
+def load_configuration():
+    global APP_CONFIG
+    config = configparser.ConfigParser()
+    
+    # Default model name as a fallback
+    default_model_name = "mistral:latest"
+
+    # Initialize API URL and token to None. They must come from the config file.
+    APP_CONFIG['api_url'] = None
+    APP_CONFIG['api_token'] = None
+    APP_CONFIG['default_model'] = default_model_name
+
+    if os.path.exists(CONFIG_FILE_PATH):
+        try:
+            config.read(CONFIG_FILE_PATH)
+            if 'API' in config:
+                APP_CONFIG['api_url'] = config['API'].get('url')
+                APP_CONFIG['api_token'] = config['API'].get('token')
+            if 'Defaults' in config:
+                APP_CONFIG['default_model'] = config['Defaults'].get('model', default_model_name)
+        except configparser.Error as e:
+            print(f"Warning: Could not parse config file {CONFIG_FILE_PATH}: {e}", file=sys.stderr)
+    else:
+        print(f"Error: Configuration file {CONFIG_FILE_PATH} not found.", file=sys.stderr)
+        # No need to exit here, checks will happen before API calls
+
+load_configuration() # Load configuration when script starts
 
 def signal_handler(sig, frame):
     print('\nExiting gracefully...')
@@ -14,7 +47,13 @@ def signal_handler(sig, frame):
 
 def get_command_explanation(command, model="mistral:latest"):
     try:
-        url = "https://chat.decco.net/v1/chat/completions"
+        url = APP_CONFIG.get('api_url')
+        api_token = APP_CONFIG.get('api_token')
+
+        if not url or not api_token:
+            print("Error: API URL or token not configured. Please check /etc/shell-gpt.conf.", file=sys.stderr)
+            return None
+
         headers = {
             "Content-Type": "application/json",
             "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
@@ -89,7 +128,13 @@ def get_shell_command(wish, error_context=None, feedback=None, model="mistral:la
                 print(f"\n⚠️ Warning: Potentially dangerous command pattern detected: {pattern}")
                 return None
         
-        url = "https://chat.decco.net/v1/chat/completions"
+        url = APP_CONFIG.get('api_url')
+        api_token = APP_CONFIG.get('api_token')
+
+        if not url or not api_token:
+            print("Error: API URL or token not configured. Please check /etc/shell-gpt.conf.", file=sys.stderr)
+            return None
+
         headers = {
             "Content-Type": "application/json",
             "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
@@ -245,7 +290,13 @@ def execute_command(command, show_explanation=False, model="mistral:latest"):
 def explain_pipe(text, model="mistral:latest"):
     """Explain piped text content and suggest fixes"""
     try:
-        url = "https://chat.decco.net/v1/chat/completions"
+        url = APP_CONFIG.get('api_url')
+        api_token = APP_CONFIG.get('api_token')
+
+        if not url or not api_token:
+            print("Error: API URL or token not configured. Please check /etc/shell-gpt.conf.", file=sys.stderr)
+            return f"Error: API URL or token not configured."
+
         headers = {
             "Content-Type": "application/json",
             "Authorization": "Bearer Zfc1GuOogJL6fa2Zp0hJAH1OcCgJzYXoomFn8Frmf64="
@@ -282,6 +333,11 @@ def explain_pipe(text, model="mistral:latest"):
 
 def main():
     signal.signal(signal.SIGINT, signal_handler)
+    
+    # Check for essential configuration early
+    if not APP_CONFIG.get('api_url') or not APP_CONFIG.get('api_token'):
+        print("Critical Error: API URL or token is missing. Ensure it's set in /etc/shell-gpt.conf.", file=sys.stderr)
+        sys.exit(1) # Exit if essential config is missing
     
     parser = argparse.ArgumentParser(description='Convert natural language to shell commands')
     parser.add_argument('-y', '--yes', action='store_true', help='Execute command without confirmation')
