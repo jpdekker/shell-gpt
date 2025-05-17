@@ -335,9 +335,6 @@ def execute_command(command, show_explanation=False, model=None, api_url=None, a
                             if confirm.lower() == 'y':
                                 execute_command(new_command, show_explanation, model, api_url, api_token)
                                 break
-                        else:
-                            print("\n❌ Could not generate a different command. Please try different feedback.", file=sys.stderr)
-                            break
         else:
             sys.exit(0)  # Exit successfully after command execution
 
@@ -351,7 +348,6 @@ def execute_command(command, show_explanation=False, model=None, api_url=None, a
     except Exception as e:
         print(f"Error executing command: {str(e)}", file=sys.stderr)
 
-# MODIFIED: Removed default value for model parameter and added checks
 def explain_pipe(text, model=None, api_url=None, api_token=None):
     """Explain piped text content and suggest fixes"""
     try:
@@ -369,34 +365,96 @@ def explain_pipe(text, model=None, api_url=None, api_token=None):
 
         headers = {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {token}" # Use the token variable
+            "Authorization": f"Bearer {token}"
         }
 
+        # Modified system prompt to request numbered suggestions
         payload = {
-            "model": model, # Use the passed model parameter
+            "model": model,
             "messages": [
-                {"role": "system", "content": "You are an output analyzer. Identify the most critical issue and suggest a single command to fix it. Format output as 'Issue: <description>\\nCommand: <command>'"},
-                {"role": "user", "content": f"Analyze this output and suggest a command to fix the most important issue:\n{text}"}
+                {"role": "system", "content": """You are an output analyzer. Analyze the output and provide up to 10 suggestions.
+Format your response EXACTLY as follows:
+Critical Issue: <brief description of the most critical issue>
+Suspicious Activity: <any suspicious patterns or 'None detected'>
+
+Suggestions (numbered 1-10):
+1. Description: <what this suggestion does>
+   Command: <exact command to execute>
+2. Description: <what this suggestion does>
+   Command: <exact command to execute>
+(etc.)"""},
+                {"role": "user", "content": f"Analyze this output and provide suggestions:\n{text}"}
             ]
         }
 
         response = requests.post(url, headers=headers, json=payload)
         response.raise_for_status()
         result = response.json()
-        explanation = result['choices'][0]['message']['content'].strip()
+        analysis = result['choices'][0]['message']['content'].strip()
 
-        # Format the output nicely
-        formatted_output = "\n💡 Analysis & Fix:\n"
+        # Store suggestions for later execution
+        suggestions = []
+        current_suggestion = None
+        
+        formatted_output = "\n💡 Analysis & Suggestions:\n"
+        
+        # Parse the response and extract suggestions
+        for line in analysis.split('\n'):
+            if line.startswith('Critical Issue:'):
+                formatted_output += f"\n🔍 {line.replace('Critical Issue:', '').strip()}\n"
+            elif line.startswith('Suspicious Activity:'):
+                formatted_output += f"⚠️ {line.replace('Suspicious Activity:', '').strip()}\n"
+            elif line.strip() and line[0].isdigit() and '. ' in line:
+                # Extract suggestion number
+                num = line.split('.')[0].strip()
+                # Look for the next two lines for Description and Command
+                next_lines = analysis.split('\n')[analysis.split('\n').index(line)+1:analysis.split('\n').index(line)+3]
+                description = None
+                command = None
+                for nl in next_lines:
+                    nl = nl.strip()
+                    if nl.startswith('Description:'):
+                        description = nl.replace('Description:', '').strip()
+                    elif nl.startswith('Command:'):
+                        command = nl.replace('Command:', '').strip()
+                
+                if description and command:
+                    suggestions.append({
+                        'number': int(num),
+                        'description': description,
+                        'command': command
+                    })
+                    formatted_output += f"\n{num}. {description}\n   🔧 {command}\n"
 
-        # Split description and command
-        parts = explanation.split('\nCommand:')
-        description = parts[0].replace('Issue:', '').strip()
-        command = parts[1].strip() if len(parts) > 1 else None
-
-        formatted_output += f"\n🔍 {description}\n"
-        if command:
-            formatted_output += f"🔧 Suggested command: {command}\n"
-
+        # Add execution prompt if we have suggestions
+        if suggestions:
+            formatted_output += "\n📝 Enter the number of the suggestion to execute (or 'q' to quit): "
+            
+            # Handle user input for execution
+            while True:
+                try:
+                    choice = input(formatted_output).strip().lower()
+                    if choice == 'q':
+                        break
+                    
+                    try:
+                        num = int(choice)
+                        # Find the selected suggestion
+                        selected = next((s for s in suggestions if s['number'] == num), None)
+                        if selected:
+                            print(f"\n🔧 Executing suggestion {num}: {selected['command']}")
+                            # Execute the command using the existing execute_command function
+                            execute_command(selected['command'], True, model, api_url, api_token)
+                            break
+                        else:
+                            print(f"\n❌ Invalid suggestion number. Please enter 1-{len(suggestions)} or 'q' to quit.")
+                    except ValueError:
+                        if choice != 'q':
+                            print("\n❌ Please enter a valid number or 'q' to quit.")
+                except KeyboardInterrupt:
+                    print("\nOperation cancelled by user.")
+                    break
+        
         return formatted_output
     except Exception as e:
         print(f"Error analyzing output: {str(e)}", file=sys.stderr)
