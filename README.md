@@ -6,7 +6,7 @@ Shell-GPT is a Python-based command-line utility that translates your natural la
 
 1.  **Clone the repository (if you haven't already):**
     ```bash
-    git clone <repository_url> # Replace <repository_url> with the actual URL
+    git clone https://git.decco.net/jpdekker/shell-gpt.git
     cd shell-gpt
     ```
 
