@@ -5,7 +5,7 @@
 # --- Configuration ---
 CONFIG_FILE_PATH="/etc/shell-gpt.conf"
 SHELL_GPT_SCRIPT_PATH="/root/shell-gpt/shell-gpt.py" # Assuming script is at this location
-ALIAS_CMD="sgpt"
+ALIAS_CMD="ask"
 USER_BASHRC="$HOME/.bashrc"
 
 echo "Shell-GPT Setup Script"
